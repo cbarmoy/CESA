@@ -41,7 +41,7 @@ pycircstat2>=0.1.15     # Circular statistics (preferred phase of SO-spindle cou
 
 # High-performance EEG viewer (PyQtGraph) — requis pour la vue PSG par défaut
 # Si pip échoue : vérifiez une version Python supportée par PySide6 (souvent 3.9–3.12 sur PyPI).
-PySide6>=6.5.0
+PySide6>=6.11.0
 pyqtgraph>=0.13.0
 
 # Benchmark & publication pipeline
