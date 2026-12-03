@@ -12,11 +12,9 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ['3.9', '3.10', '3.11', '3.12']
-        exclude:
-          # Windows avec Python 3.9 peut avoir des problèmes de dépendances
-          - os: windows-latest
-            python-version: '3.9'
+        # Aligné sur requires-python >=3.10 (pyproject.toml). 3.9 n'est plus
+        # disponible sur ubuntu-latest (26.04) et fait échouer le job.
+        python-version: ['3.10', '3.11', '3.12']
 
     steps:
     - uses: actions/checkout@v4
