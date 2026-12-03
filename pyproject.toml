@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "CESA"
-# PEP 440 form of the app version 0.0beta2.1 (packaging rejects "0.0beta2.1").
-version = "0.0b2.post1"
+# PEP 440 form of the app version 0.0beta2.2 (packaging rejects "0.0beta2.2").
+version = "0.0b2.post2"
 description = "Complex EEG Studio Analysis — EEG/PSG workstation"
 readme = "README.md"
 requires-python = ">=3.10"

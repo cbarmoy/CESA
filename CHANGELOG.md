@@ -2,6 +2,22 @@
 
 All notable changes to CESA are documented in this file.
 
+## [0.0beta2.2] - 2026-03-12
+
+### Fixed
+- **Lot couplage mixte 200/250 Hz** : les accumulateurs de figures
+  (`CohortEventPlots`) utilisent désormais des grilles canoniques en
+  **secondes** (moyenne / TFR) avec interpolation avant accumulation, ce qui
+  évite les `ValueError` de forme quand un lot mélange des EDF à fréquences
+  d’échantillonnage différentes.
+- **CSV batch** : les lignes statistiques sont construites **avant**
+  l’accumulation des figures ; un échec plot est journalisé sans perdre les
+  stats du fichier (`CESA/batch_engine.py`, `CESA/coupling_event_plots.py`).
+
+### Changed
+- Version unifiée **0.0beta2.2** (PEP 440 `0.0b2.post2` ; voir
+  `docs/VERSION_INDEX.md`).
+
 ## [0.0beta2.1] - 2026-11-13
 
 ### Added

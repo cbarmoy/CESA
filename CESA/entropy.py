@@ -1,8 +1,8 @@
 """
-CESA (Complex EEG Studio Analysis) v0.0beta2.1 - Entropy Analysis Module
+CESA (Complex EEG Studio Analysis) v0.0beta2.2 - Entropy Analysis Module
 =========================================================
 
-Module d'analyse d'entropie renormée pour CESA v0.0beta2.1.
+Module d'analyse d'entropie renormée pour CESA v0.0beta2.2.
 Développé pour l'Unité Neuropsychologie du Stress (IRBA).
 
 Ce module implémente l'analyse d'entropie renormée basée sur les travaux
@@ -17,7 +17,7 @@ Fonctionnalités principales:
 - Interface compatible avec MNE-Python
 
 Auteur: Côme Barmoy (Unité Neuropsychologie du Stress - IRBA)
-Version: 0.0beta2.1
+Version: 0.0beta2.2
 Date: 2025-01-27
 Licence: MIT
 """

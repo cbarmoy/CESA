@@ -418,7 +418,7 @@ class EEGViewerMainWindow(QtWidgets.QMainWindow):
         parent: Optional[QtWidgets.QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("CESA (Complex EEG Studio Analysis) v0.0beta2.1")
+        self.setWindowTitle("CESA (Complex EEG Studio Analysis) v0.0beta2.2")
         self.resize(1500, 900)
         self.setMinimumSize(900, 500)
         self.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
@@ -2652,7 +2652,7 @@ class EEGViewerMainWindow(QtWidgets.QMainWindow):
             )
 
         file_name = _Path(session.file_path).name
-        self.setWindowTitle(f"CESA v0.0beta2.1 - {file_name}")
+        self.setWindowTitle(f"CESA v0.0beta2.2 - {file_name}")
         self._status.showMessage(f"Fichier charge : {file_name}", 5000)
 
         self._restore_scaling_state()
@@ -3564,7 +3564,7 @@ class EEGViewerMainWindow(QtWidgets.QMainWindow):
             self,
             "A propos de CESA",
             "<h3>CESA (Complex EEG Studio Analysis)</h3>"
-            "<p>Version 0.0beta2.1</p>"
+            "<p>Version 0.0beta2.2</p>"
             "<p>Auteur: Come Barmoy<br>"
             "Unite Neuropsychologie du Stress - IRBA</p>"
             "<p>Licence: MIT</p>",

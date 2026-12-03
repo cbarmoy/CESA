@@ -621,21 +621,8 @@ def _coupling_rows_for_file(
         )
         export_coupling_events_to_csv(coupling.events, events_path, file_name)
 
-    if plots is not None and (
-        config.export_tfr or config.export_event_averages
-    ):
-        from CESA.coupling_event_plots import event_indices_from_dicts
-
-        for i, channel in enumerate(channels):
-            troughs, peaks = event_indices_from_dicts(
-                coupling.events, sfreq, channel,
-            )
-            plots.add_recording(
-                channel, signals[i], sfreq, troughs, peaks,
-                want_tfr=bool(config.export_tfr),
-                want_averages=bool(config.export_event_averages),
-            )
-
+    # Build CSV rows before cohort figures so a plot/accumulator failure cannot
+    # drop the batch statistics line for this recording.
     rows: List[Dict[str, object]] = []
     for record in coupling.stats.to_dict(orient="records"):
         row: Dict[str, object] = {
@@ -659,6 +646,30 @@ def _coupling_rows_for_file(
         warnings.append(
             f"{file_name}: aucun scoring resolu, analyse sans restriction de stade"
         )
+
+    if plots is not None and (
+        config.export_tfr or config.export_event_averages
+    ):
+        from CESA.coupling_event_plots import event_indices_from_dicts
+
+        try:
+            for i, channel in enumerate(channels):
+                troughs, peaks = event_indices_from_dicts(
+                    coupling.events, sfreq, channel,
+                )
+                plots.add_recording(
+                    channel, signals[i], sfreq, troughs, peaks,
+                    want_tfr=bool(config.export_tfr),
+                    want_averages=bool(config.export_event_averages),
+                )
+        except Exception as exc:
+            warnings.append(
+                f"{file_name}: figures temporelles non accumulees: {exc}"
+            )
+            logger.exception(
+                "Cohort event-plot accumulation failed for %s", file_name,
+            )
+
     return rows, warnings
 
 
