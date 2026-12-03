@@ -500,12 +500,12 @@ class CohortEventPlots:
             sig, fs=float(sfreq), nperseg=nperseg, noverlap=noverlap,
             window="hann", boundary=None,
         )
-        # Keep a margin below/above the display band so interp to the fixed
-        # frequency grid stays well-defined at the edges.
-        band = (
-            (freqs >= TFR_FMIN_HZ - TFR_FREQ_STEP_HZ)
-            & (freqs <= TFR_FMAX_HZ + TFR_FREQ_STEP_HZ)
-        )
+        # Keep the native bins that bracket both display edges, so every
+        # destination frequency lies between two native bins (avoids clamping
+        # when STFT spacing is slightly wider than TFR_FREQ_STEP_HZ).
+        lo = max(int(np.searchsorted(freqs, TFR_FMIN_HZ, side="right")) - 1, 0)
+        hi = min(int(np.searchsorted(freqs, TFR_FMAX_HZ, side="left")), freqs.size - 1)
+        band = slice(lo, hi + 1)
         freqs = freqs[band]
         power = np.abs(zxx[band]) ** 2
         rel = self._tfr_times

@@ -13458,7 +13458,7 @@ Fonctionnalités:
 Développé avec Python, MNE-Python, Matplotlib et Tkinter.
 
 Version: 0.0beta2.2
-Date: 2025-09-09
+Date: 2026-03-12
         """
         messagebox.showinfo("À propos", about_text)
     
@@ -19702,30 +19702,6 @@ Généré le {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
             messagebox.showerror("Erreur", error_msg)
             logging.error(f"Erreur export scoring: {e}")
     
-    def _show_about(self):
-        """Affiche la boîte de dialogue À propos"""
-        about_text = """
-EEG Analysis Studio v2.27
-
-Application pour l'analyse de données EEG avec interface graphique moderne.
-
-Fonctionnalités:
-• Chargement de fichiers EDF
-• Visualisation multi-canaux
-• Amplification automatique des signaux faibles
-• Filtrage passe-bande
-• Autoscale intelligent
-• Statistiques détaillées
-
-Développé avec Python, MNE-Python, Matplotlib et Tkinter.
-
-Auteur: Côme Barmoy (Unité Neuropsychologie du Stress - IRBA)
-Contact: come1.barmoy@supbiotech.fr
-GitHub: cbarmoy
-Date: 2025-09-09
-        """
-        messagebox.showinfo("À propos", about_text)
-
 def main(ms_path: Optional[str] = None) -> int:
     """Fonction principale"""
     print("CESA (Complex EEG Studio Analysis) v0.0beta2.2")
