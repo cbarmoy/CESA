@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6 import QtWidgets
 
-from CESA.batch_engine import find_scoring_sidecar
+from CESA.batch_engine import find_scoring_sidecar, scoring_association_key
 from CESA.qt_viewer.dialogs.batch_analysis_dialog import (
     GROUP_BEFORE,
     GROUP_NONE,
@@ -41,6 +41,25 @@ def test_finds_folder_hypnogram_when_no_stem_sidecar(tmp_path):
     hyp = tmp_path / "S030_Hypnogram.edf"
     hyp.write_bytes(b"0")
     assert find_scoring_sidecar(str(rec)) == str(hyp)
+
+
+def test_association_key_strips_sleep_scoring_and_case():
+    assert scoring_association_key("S030_Av.edf") == "S030_AV"
+    assert scoring_association_key("S030_AP_sleep scoring.xls") == "S030_AP"
+    assert scoring_association_key("S030_AV_sleep_scoring.xlsx") == "S030_AV"
+
+
+def test_finds_mbsr_sleep_scoring_xls_despite_case_and_suffix(tmp_path):
+    rec_av = tmp_path / "S030_Av.edf"
+    rec_ap = tmp_path / "S030_Ap.edf"
+    rec_av.write_bytes(b"0")
+    rec_ap.write_bytes(b"0")
+    xls_av = tmp_path / "S030_AV_sleep scoring.xls"
+    xls_ap = tmp_path / "S030_AP_sleep scoring.xls"
+    xls_av.write_bytes(b"0")
+    xls_ap.write_bytes(b"0")
+    assert find_scoring_sidecar(str(rec_av)) == str(xls_av)
+    assert find_scoring_sidecar(str(rec_ap)) == str(xls_ap)
 
 
 def test_returns_none_when_nothing_matches(tmp_path):
@@ -94,4 +113,20 @@ def test_add_path_marks_detected_scoring_and_keeps_it_when_grouped(app, tmp_path
     dlg._mark_selected(GROUP_NONE)
     assert "[scoring]" in item.text()
     assert "[AVANT]" not in item.text()
+    dlg.close()
+
+
+def test_add_path_detects_mbsr_sleep_scoring_xls(app, tmp_path):
+    rec = tmp_path / "S030_Av.edf"
+    rec.write_bytes(b"0")
+    sidecar = tmp_path / "S030_AV_sleep scoring.xls"
+    sidecar.write_bytes(b"0")
+    dlg = BatchAnalysisDialog(None)
+    dlg._add_path(str(rec))
+    dlg._refresh_files_status()
+    item = dlg._files_list.item(0)
+    assert "[scoring]" in item.text()
+    assert item.data(_ROLE_SCORING) == str(sidecar)
+    assert "S030_AV_sleep" in item.toolTip()
+    assert "1 avec scoring" in dlg._files_status.text()
     dlg.close()

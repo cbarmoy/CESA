@@ -170,6 +170,27 @@ class TestDetectors:
         assert sc.detect_slow_oscillations(flat, SFREQ) == []
         assert sc.detect_spindles_hilbert(flat, SFREQ) == []
 
+    def test_early_artefact_does_not_blind_later_spindles(self):
+        signal, starts = synthetic_recording(seed=1)
+        t = np.arange(signal.size) / SFREQ
+        contaminated = signal.copy()
+        early = t < 2.0
+        contaminated[early] += 800.0 * np.sin(2.0 * np.pi * 13.0 * t[early])
+
+        events = sc.detect_spindles_hilbert(contaminated, SFREQ)
+        late = [e for e in events if e.start_idx / SFREQ > 20.0]
+        assert len(late) >= 0.8 * len(starts)
+        assert all(e.peak_amplitude_uv <= sc.SPINDLE_MAX_AMP_UV for e in events)
+
+    def test_giant_artefact_is_not_kept_as_a_spindle(self):
+        t = np.arange(0, 30.0, 1.0 / SFREQ)
+        rng = np.random.default_rng(0)
+        signal = rng.normal(0.0, 5.0, t.size)
+        burst = (t > 10.0) & (t < 11.0)
+        signal[burst] += 800.0 * np.sin(2.0 * np.pi * 13.0 * (t[burst] - 10.0))
+        events = sc.detect_spindles_hilbert(signal, SFREQ)
+        assert events == []
+
 
 class TestCoupling:
     def test_recovers_known_preferred_phase(self):

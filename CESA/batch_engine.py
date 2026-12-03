@@ -21,6 +21,7 @@ Auteur: Come Barmoy (Unite Neuropsychologie du Stress - IRBA)
 from __future__ import annotations
 
 import csv
+import glob
 import logging
 import os
 from dataclasses import dataclass, field
@@ -126,26 +127,82 @@ class BatchResult:
 # ---------------------------------------------------------------------------
 
 _SCORING_SIDE_EXTENSIONS = (".csv", ".xlsx", ".xls", ".json")
+# IRBA / MBSR Excel: "S030_AV_sleep scoring.xls" next to "S030_Av.edf".
+_SCORING_KEY_SUFFIXES = (
+    "_SLEEP SCORING",
+    "_SLEEP_SCORING",
+    " SLEEP SCORING",
+    "-SLEEP SCORING",
+    "_SCORING",
+    " SCORING",
+    "_SLEEP",
+    " SLEEP",
+)
+
+
+def scoring_association_key(name: str) -> str:
+    """Normalize a file stem so an EDF can be paired with its scoring Excel.
+
+    ``S030_Av.edf`` and ``S030_AV_sleep scoring.xls`` both become ``S030_AV``.
+    """
+    stem = os.path.splitext(os.path.basename(name))[0]
+    key = stem.upper()
+    for suffix in _SCORING_KEY_SUFFIXES:
+        if key.endswith(suffix):
+            key = key[: -len(suffix)]
+            break
+    return key.strip("_- ")
 
 
 def find_scoring_sidecar(recording_path: str) -> Optional[str]:
     """Return a scoring sidecar path if one exists, without reading it.
 
-    Same lookup as :func:`resolve_scoring_for_file` (same-stem ``.csv`` /
-    ``.xlsx`` / ``.xls`` / ``.json``, then ``*Hypnogram*.edf`` in the folder)
-    so the batch file list can flag missing hypnograms before a long run.
+    Same lookup as :func:`resolve_scoring_for_file`: same-stem ``.csv`` /
+    ``.xlsx`` / ``.xls`` / ``.json``, then a scoring file in the folder whose
+    association key matches (``S030_Av`` ↔ ``S030_AV_sleep scoring.xls``),
+    then a ``*Hypnogram*.edf``. Used by the batch file list before a long run.
     """
     base = os.path.splitext(recording_path)[0]
     for ext in _SCORING_SIDE_EXTENSIONS:
         candidate = base + ext
         if os.path.isfile(candidate):
             return candidate
-    directory = os.path.dirname(recording_path) or "."
-    try:
-        import glob
 
+    directory = os.path.dirname(recording_path) or "."
+    rec_key = scoring_association_key(recording_path)
+    associated: List[str] = []
+    if rec_key:
+        try:
+            for entry in os.listdir(directory):
+                ext = os.path.splitext(entry)[1].lower()
+                if ext not in _SCORING_SIDE_EXTENSIONS:
+                    continue
+                candidate = os.path.join(directory, entry)
+                if not os.path.isfile(candidate):
+                    continue
+                if os.path.normcase(os.path.abspath(candidate)) == os.path.normcase(
+                    os.path.abspath(recording_path)
+                ):
+                    continue
+                if scoring_association_key(entry) == rec_key:
+                    associated.append(candidate)
+        except OSError:  # pragma: no cover
+            pass
+    if associated:
+        associated.sort(key=lambda p: (len(os.path.basename(p)), os.path.basename(p).lower()))
+        return associated[0]
+
+    try:
         hyps = sorted(glob.glob(os.path.join(directory, "*Hypnogram*.edf")))
-        if hyps:
+        rec_stem = os.path.splitext(os.path.basename(recording_path))[0]
+        named = [
+            h for h in hyps
+            if rec_stem.lower() in os.path.basename(h).lower()
+            or rec_key and rec_key in os.path.basename(h).upper()
+        ]
+        if named:
+            return named[0]
+        if len(hyps) == 1:
             return hyps[0]
     except Exception:  # pragma: no cover
         pass
@@ -160,58 +217,41 @@ def resolve_scoring_for_file(
 ) -> Optional[pd.DataFrame]:
     """Locate and load a sidecar scoring file for *recording_path*.
 
-    Searches, in order, for a file sharing the recording base name with a
-    ``.csv``/``.xlsx``/``.xls``/``.json`` extension, then for an EDF+
-    hypnogram (``*Hypnogram*.edf``) in the same directory.
-
-    Returns a normalized ``['time', 'stage']`` DataFrame (seconds), or ``None``
-    when no scoring could be resolved.
+    Uses :func:`find_scoring_sidecar` then loads CSV/Excel/JSON or an EDF+
+    hypnogram. Returns a normalized ``['time', 'stage']`` DataFrame, or
+    ``None`` when no scoring could be resolved.
     """
     from CESA import scoring_io
 
-    base = os.path.splitext(recording_path)[0]
-
-    for ext in _SCORING_SIDE_EXTENSIONS:
-        candidate = base + ext
-        if not os.path.exists(candidate):
-            continue
-        try:
-            if ext == ".json":
-                return scoring_io.import_scoring_json(
-                    candidate,
-                    epoch_seconds=epoch_seconds,
-                    recording_duration_s=recording_duration_s,
-                )
-            if ext in (".xlsx", ".xls"):
-                df = pd.read_excel(candidate)
-            else:
-                df = pd.read_csv(candidate)
-            return scoring_io.import_scoring_table(
-                df,
+    candidate = find_scoring_sidecar(recording_path)
+    if not candidate:
+        return None
+    ext = os.path.splitext(candidate)[1].lower()
+    try:
+        if ext == ".json":
+            return scoring_io.import_scoring_json(
+                candidate,
                 epoch_seconds=epoch_seconds,
                 recording_duration_s=recording_duration_s,
             )
-        except Exception as exc:  # pragma: no cover - defensive I/O
-            logger.warning("Scoring sidecar %s unreadable: %s", candidate, exc)
-
-    # EDF+ hypnogram in the same folder
-    try:
-        import glob
-
-        directory = os.path.dirname(recording_path)
-        for hyp in glob.glob(os.path.join(directory, "*Hypnogram*.edf")):
-            try:
-                return scoring_io.import_edf_hypnogram(
-                    hyp,
-                    recording_duration_s=recording_duration_s,
-                    epoch_seconds=epoch_seconds,
-                )
-            except Exception as exc:  # pragma: no cover
-                logger.warning("EDF hypnogram %s unreadable: %s", hyp, exc)
-    except Exception:  # pragma: no cover
-        pass
-
-    return None
+        if ext in (".edf", ".edf+"):
+            return scoring_io.import_edf_hypnogram(
+                candidate,
+                recording_duration_s=recording_duration_s,
+                epoch_seconds=epoch_seconds,
+            )
+        if ext in (".xlsx", ".xls"):
+            df = pd.read_excel(candidate)
+        else:
+            df = pd.read_csv(candidate)
+        return scoring_io.import_scoring_table(
+            df,
+            epoch_seconds=epoch_seconds,
+            recording_duration_s=recording_duration_s,
+        )
+    except Exception as exc:  # pragma: no cover - defensive I/O
+        logger.warning("Scoring sidecar %s unreadable: %s", candidate, exc)
+        return None
 
 
 # ---------------------------------------------------------------------------

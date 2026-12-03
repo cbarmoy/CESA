@@ -295,8 +295,9 @@ class BatchAnalysisDialog(QtWidgets.QDialog):
             "Le groupe AVANT/APRES est detecte automatiquement d'apres le nom du "
             "fichier (ex: _AV/_AP, avant/apres, pre/post, nap1/nap2, baseline/recovery) "
             "et reste modifiable manuellement. Le tag [scoring] / [sans scoring] "
-            "est detecte en meme temps (sidecar .csv/.xlsx/.json du meme nom, ou "
-            "*Hypnogram*.edf dans le dossier). Survolez une ligne pour le chemin."
+            "est detecte en meme temps (sidecar .csv/.xlsx/.xls/.json du meme nom, "
+            "Excel du type S030_AV_sleep scoring.xls a cote de S030_Av.edf, ou "
+            "*Hypnogram*.edf). Survolez une ligne pour le chemin."
         )
         hint.setWordWrap(True)
         v.addWidget(hint)
@@ -393,9 +394,9 @@ class BatchAnalysisDialog(QtWidgets.QDialog):
         self._scoring_chk.setChecked(True)
         _explain(
             self._scoring_chk,
-            "Hypnogramme a cote de chaque EDF (meme nom .csv/.xlsx/.json, "
-            "ou *Hypnogram*.edf). Sans scoring, l'enregistrement entier "
-            "est analyse.",
+            "Hypnogramme a cote de chaque EDF (meme nom .csv/.xlsx/.xls/.json, "
+            "S030_Av.edf + S030_AV_sleep scoring.xls, ou *Hypnogram*.edf). "
+            "Sans scoring, l'enregistrement entier est analyse.",
         )
         form.addRow("", self._scoring_chk)
         self._scoring_label = form.labelForField(self._scoring_chk)

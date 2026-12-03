@@ -33,11 +33,20 @@ SO_BAND_HZ: Tuple[float, float] = (0.5, 1.25)
 SO_MIN_DURATION_S = 0.8
 SO_MAX_DURATION_S = 2.0
 SO_NEG_PEAK_SD = 1.5
+# Physiological scalp SO troughs sit well above this; electrode pops do not.
+SO_MAX_ABS_TROUGH_UV = 400.0
 
 SPINDLE_BAND_HZ: Tuple[float, float] = (12.0, 16.0)
 SPINDLE_MIN_DURATION_S = 0.5
 SPINDLE_MAX_DURATION_S = 2.0
 SPINDLE_THRESHOLD_SD = 1.5
+# Scalp spindles are tens of µV; 760 µV events are artefacts, not spindles.
+SPINDLE_MAX_AMP_UV = 200.0
+
+# Drop samples farther than this many normalised MAD from the median before
+# estimating mean/SD, so a few electrode pops cannot raise the whole-night bar.
+THRESHOLD_MAD_FENCE = 8.0
+MAD_TO_SD = 1.4826
 
 FILTER_ORDER = 4
 
@@ -327,6 +336,29 @@ def circular_phase_stats(phases: Sequence[float]) -> Dict[str, Any]:
     return out
 
 
+def _mean_std_without_outliers(
+    values: np.ndarray,
+    *,
+    fence: float = THRESHOLD_MAD_FENCE,
+) -> Tuple[float, float]:
+    """Mean and SD after dropping MAD outliers (electrode pops, movement).
+
+    A few 100 µV artefacts otherwise inflate ``std`` so that no later true
+    spindle or slow oscillation can pass a whole-recording threshold.
+    """
+    arr = np.asarray(values, dtype=float)
+    arr = arr[np.isfinite(arr)]
+    if arr.size < 2:
+        return 0.0, 0.0
+    med = float(np.median(arr))
+    mad = float(np.median(np.abs(arr - med)))
+    if mad > 1e-12 and arr.size >= 8:
+        keep = np.abs(arr - med) <= float(fence) * MAD_TO_SD * mad
+        if int(np.count_nonzero(keep)) >= 8:
+            arr = arr[keep]
+    return float(np.mean(arr)), float(np.std(arr))
+
+
 # ---------------------------------------------------------------------------
 # Event detection
 # ---------------------------------------------------------------------------
@@ -346,7 +378,9 @@ def detect_slow_oscillations(
 
     A cycle runs from one descending zero crossing to the next; it is kept when
     its duration fits *min_duration_s*..*max_duration_s* and its negative peak
-    falls below ``mean - neg_peak_sd * SD`` of the filtered signal.
+    falls below ``mean - neg_peak_sd * SD`` of the filtered signal (mean/SD
+    estimated after dropping MAD outliers). Troughs deeper than
+    :data:`SO_MAX_ABS_TROUGH_UV` are rejected as artefacts.
     """
     sig = np.asarray(signal, dtype=float).ravel()
     if sig.size < 2 or sfreq <= 0:
@@ -356,7 +390,8 @@ def detect_slow_oscillations(
     usable = so if mask is None else so[mask]
     if usable.size < 2:
         return []
-    threshold = float(np.mean(usable) - neg_peak_sd * np.std(usable))
+    mu, sd = _mean_std_without_outliers(usable)
+    threshold = float(mu - neg_peak_sd * sd)
 
     descending = np.flatnonzero((so[:-1] >= 0.0) & (so[1:] < 0.0)) + 1
     if descending.size < 2:
@@ -376,6 +411,8 @@ def detect_slow_oscillations(
         trough_offset = int(np.argmin(cycle))
         trough = float(cycle[trough_offset])
         if trough > threshold:
+            continue
+        if trough < -float(SO_MAX_ABS_TROUGH_UV):
             continue
         events.append(SlowOscillation(
             start_idx=start,
@@ -401,6 +438,8 @@ def detect_spindles_hilbert(
 
     A spindle is a run where the envelope exceeds ``mean + threshold_sd * SD``
     for *min_duration_s*..*max_duration_s*; its peak is the envelope maximum.
+    Mean/SD are estimated after dropping MAD outliers. Envelope peaks above
+    :data:`SPINDLE_MAX_AMP_UV` are rejected as artefacts.
     """
     sig = np.asarray(signal, dtype=float).ravel()
     if sig.size < 2 or sfreq <= 0:
@@ -411,7 +450,8 @@ def detect_spindles_hilbert(
     usable = envelope if mask is None else envelope[mask]
     if usable.size < 2:
         return []
-    threshold = float(np.mean(usable) + threshold_sd * np.std(usable))
+    mu, sd = _mean_std_without_outliers(usable)
+    threshold = float(mu + threshold_sd * sd)
 
     above = envelope > threshold
     if mask is not None:
@@ -427,11 +467,14 @@ def detect_spindles_hilbert(
             continue
         segment = envelope[start:end]
         peak_offset = int(np.argmax(segment))
+        peak_amp = float(segment[peak_offset])
+        if peak_amp > float(SPINDLE_MAX_AMP_UV):
+            continue
         events.append(Spindle(
             start_idx=start,
             end_idx=end,
             peak_idx=start + peak_offset,
-            peak_amplitude_uv=float(segment[peak_offset]),
+            peak_amplitude_uv=peak_amp,
             frequency_hz=_segment_frequency(sigma[start:end], sfreq),
         ))
     return events

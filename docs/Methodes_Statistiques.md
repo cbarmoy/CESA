@@ -176,11 +176,11 @@ Second chemin de détection, indépendant de YASA, implémenté dans `CESA/sleep
 |-------|---------|-----------------------|
 | Onde lente (SO) | Butterworth d'ordre 4, phase nulle (`sosfiltfilt`) | 0,5 – 1,25 Hz |
 | Cycle SO | Entre deux passages à zéro descendants | durée 0,8 – 2,0 s |
-| Critère d'amplitude SO | Pic négatif sous `moyenne − 1,5 × écart-type` du signal filtré | 1,5 SD |
+| Critère d'amplitude SO | Pic négatif sous `moyenne − 1,5 × écart-type` du signal filtré | 1,5 SD ; creux < −400 µV rejeté |
 | Fuseau | Même filtre + enveloppe de Hilbert `|hilbert(x)|` | 12 – 16 Hz (AASM) |
-| Critère fuseau | Enveloppe au-dessus de `moyenne + 1,5 × écart-type` | durée 0,5 – 2,0 s |
+| Critère fuseau | Enveloppe au-dessus de `moyenne + 1,5 × écart-type` | durée 0,5 – 2,0 s ; pic > 200 µV rejeté |
 
-Les seuils sont estimés uniquement sur les échantillons retenus par l'hypnogramme : N2 pour les fuseaux, N2+N3 pour les ondes lentes. Sans scoring chargé, l'analyse porte sur l'enregistrement entier et un avertissement est émis.
+Les seuils sont estimés uniquement sur les échantillons retenus par l'hypnogramme : N2 pour les fuseaux, N2+N3 pour les ondes lentes. Moyenne et écart-type sont calculés après exclusion des échantillons hors médiane ± 8 MAD, pour qu'un artefact de début de nuit ne relève pas la barre sur tout l'enregistrement. Sans scoring chargé, l'analyse porte sur l'enregistrement entier et un avertissement est émis.
 
 ### 8.2 Phase instantanée et phase préférée
 
