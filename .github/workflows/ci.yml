@@ -10,6 +10,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         # Aligné sur requires-python >=3.10 (pyproject.toml). 3.9 n'est plus
@@ -43,9 +44,10 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
 
+    # ASCII-only prints: Windows runners default to cp1252 and choke on emoji.
     - name: Check imports
       run: |
-        python -c "import CESA; import core; print('✅ All modules imported successfully')"
+        python -c "import CESA; import core; print('OK All modules imported successfully')"
 
     - name: Verify dependencies
       run: |
@@ -56,10 +58,10 @@ jobs:
         for pkg in required:
             try:
                 __import__(pkg)
-                print(f'✅ {pkg}')
+                print(f'OK {pkg}')
             except ImportError:
                 missing.append(pkg)
-                print(f'❌ {pkg}')
+                print(f'MISSING {pkg}')
         if missing:
             sys.exit(1)
         "
@@ -108,5 +110,5 @@ jobs:
         pip install pipreqs
         # Vérifier que requirements.txt est valide
         pip install -r requirements.txt --dry-run || true
-        echo "✅ requirements.txt format is valid"
+        echo "OK requirements.txt format is valid"
 
