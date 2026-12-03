@@ -19,12 +19,12 @@ Ce package fournit les utilitaires modulaires utilisés par CESA :
 - user_assistant : Assistant utilisateur et aide contextuelle
 
 Auteur: Côme Barmoy (Unité Neuropsychologie du Stress - IRBA)
-Version: 0.0beta2.1
-Date: 2026-11-13
+Version: 0.0beta2.2
+Date: 2026-03-12
 Licence: MIT
 """
 
-__version__ = "0.0beta2.1"
+__version__ = "0.0beta2.2"
 __author__ = "Côme Barmoy (IRBA)"
 __all__ = [
     "filters", "filter_engine", "scoring_io", "theme", "ui_dialogs",

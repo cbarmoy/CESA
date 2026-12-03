@@ -250,5 +250,5 @@ En lot, TFR et moyennes sont un **grand average de cohorte par canal**, pas un P
 
 ---
 
-*CESA – méthodes statistiques & indicateurs (pré-release 0.0beta2.1)*
+*CESA – méthodes statistiques & indicateurs (pré-release 0.0beta2.2)*
 

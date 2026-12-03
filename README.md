@@ -1,19 +1,17 @@
 # CESA
 
-![Version](https://img.shields.io/badge/version-0.0beta2.1-blue)
+![Version](https://img.shields.io/badge/version-0.0beta2.2-blue)
 ![Python](https://img.shields.io/badge/python-3.10%2B-green)
 ![Tests](https://img.shields.io/badge/tests-829%20collected-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **CESA** (Complex EEG Studio Analysis) is a Windows workstation for clinicians and researchers working with long-form EEG or polysomnography recordings. It sits on top of MNE-Python and bundles everything needed to inspect raw EDF+, run standard sleep scorings, compute advanced metrics (coherence, microstates, renormalised entropy) and export publication-ready plots.
 
-## What's new in v0.0beta2.1
+## What's new in v0.0beta2.2
 
-- **SO–spindle coupling** -- classical Butterworth + Hilbert pipeline with circular statistics, optional YASA micro-events, and cohort figures (phase rose, spindle-locked average, PETH, SO-trough TFR). A channel analysed alone matches the same channel analysed next to others.
-- **Batch coupling** -- multi-subject CSV + optional figures; scoring sidecars are tagged at folder scan (`[scoring]` / `[sans scoring]`) before the long run.
-- **ICA cleaning & night QC** -- in-memory ICA, prep/night quality checks.
-- **Scoring toolbox** -- channel pick, signal check, sweep, scorer comparison, HTML report.
-- **Specparam & multi-view recipes** -- 1/f + oscillatory peaks; delta / spindle / alpha lane layouts in the Qt viewer.
+- **Batch coupling mixed sample rates** -- cohort average / TFR accumulators now use canonical **second-based** grids (with interpolation), so mixed 200 Hz + 250 Hz lots no longer crash on shape mismatches; CSV stats are kept even if a plot fails.
+- **SO–spindle coupling** (from 0.0beta2.1) -- Butterworth + Hilbert, circular stats, optional YASA micro-events, cohort figures.
+- **ICA cleaning, night QC, scoring toolbox, Specparam & multi-view recipes** -- unchanged since 0.0beta2.1.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
@@ -70,7 +68,7 @@ The frozen build is produced with `pyinstaller cesa.spec` and lands under **`dis
 ```
 CESA-main/
 ├── CESA/                    # Core package
-│   ├── __init__.py          # Version 0.0beta2.1
+│   ├── __init__.py          # Version 0.0beta2.2
 │   ├── filter_engine.py     # Composable filter engine
 │   ├── filters.py           # Legacy wrapper (backward-compat)
 │   ├── coupling_plots.py    # SO–spindle circular figures

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-CESA v0.0beta2.1 - Spectral Analysis Utilities (FFT-based)
+CESA v0.0beta2.2 - Spectral Analysis Utilities (FFT-based)
 ==================================================
 
-Spectral analysis utilities for EEG Analysis Studio v0.0beta2.1
+Spectral analysis utilities for EEG Analysis Studio v0.0beta2.2
 Développé pour l'Unité Neuropsychologie du Stress (IRBA)
 
 Fournit des analyses spectrales robustes pour l'EEG :
@@ -27,7 +27,7 @@ Bandes EEG standards:
 - Gamma: 30-45 Hz (traitement d'information)
 
 Auteur: Côme Barmoy (IRBA)
-Version: 0.0beta2.1
+Version: 0.0beta2.2
 Date: 2025-09-26
 """
 

@@ -1,4 +1,4 @@
-# CESA 0.0beta2.1 - Requirements
+# CESA 0.0beta2.2 - Requirements
 # ===============================
 #
 # Core scientific libraries for EEG/PSG analysis.

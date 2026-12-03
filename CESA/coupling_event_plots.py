@@ -32,10 +32,45 @@ TFR_FMIN_HZ = 5.0
 TFR_FMAX_HZ = 30.0
 TFR_WINDOW_S = 0.5
 TFR_BASELINE = (-2.0, -1.5)
+# Fixed cohort grids in seconds / Hz so 200 Hz and 250 Hz recordings share
+# the same accumulator shapes (native STFT hops differ by sfreq).
+TFR_TIME_STEP_S = 0.05
+TFR_FREQ_STEP_HZ = 1.0
 
 AVG_HALF_S = 2.5
+# Canonical rate for the spindle-locked average running mean. Epochs from any
+# recording sfreq are interpolated onto this grid before accumulation.
+AVG_GRID_HZ = 200.0
 PETH_HALF_S = 2.0
 PETH_BINS = 40
+
+
+def average_time_grid(
+    half_s: float = AVG_HALF_S,
+    grid_hz: float = AVG_GRID_HZ,
+) -> np.ndarray:
+    """Symmetric window ``[-half_s, +half_s)`` on a fixed Hz grid (seconds)."""
+    n = int(round(2.0 * float(half_s) * float(grid_hz)))
+    n = max(2, n)
+    return (np.arange(n, dtype=float) - (n // 2)) / float(grid_hz)
+
+
+def tfr_time_grid(
+    tmin: float = TFR_TMIN_S,
+    tmax: float = TFR_TMAX_S,
+    step_s: float = TFR_TIME_STEP_S,
+) -> np.ndarray:
+    """SO-trough-relative time axis used by the cohort TFR accumulator."""
+    return np.arange(float(tmin), float(tmax) + 1e-9, float(step_s))
+
+
+def tfr_freq_grid(
+    fmin: float = TFR_FMIN_HZ,
+    fmax: float = TFR_FMAX_HZ,
+    step_hz: float = TFR_FREQ_STEP_HZ,
+) -> np.ndarray:
+    """Frequency axis used by the cohort TFR accumulator."""
+    return np.arange(float(fmin), float(fmax) + 1e-9, float(step_hz))
 
 _LIGHT = {
     "figure": "#FFFFFF",
@@ -313,14 +348,48 @@ def event_indices_from_dicts(
     return troughs, peaks
 
 
+def _interp_power_to_grid(
+    power: np.ndarray,
+    freqs: np.ndarray,
+    times_abs: np.ndarray,
+    t0: float,
+    rel: np.ndarray,
+    freq_grid: np.ndarray,
+) -> Optional[np.ndarray]:
+    """Resample one STFT power trial onto fixed ``(freq_grid, t0+rel)`` axes."""
+    query = t0 + rel
+    if (
+        times_abs.size < 2
+        or freqs.size < 2
+        or query[0] < times_abs[0]
+        or query[-1] > times_abs[-1]
+    ):
+        return None
+    # Native freq × fixed time, then fixed freq × fixed time.
+    at_rel = np.empty((freqs.size, rel.size), dtype=float)
+    for i in range(freqs.size):
+        at_rel[i] = np.interp(query, times_abs, power[i])
+    out = np.empty((freq_grid.size, rel.size), dtype=float)
+    for j in range(rel.size):
+        out[:, j] = np.interp(freq_grid, freqs, at_rel[:, j])
+    return out
+
+
 class CohortEventPlots:
-    """Running-mean accumulator for batch TFR / averages, one panel per channel."""
+    """Running-mean accumulator for batch TFR / averages, one panel per channel.
+
+    Epochs are always resampled onto fixed grids in **seconds** (and Hz for
+    TFR) before accumulation, so mixed recording rates (e.g. 200 Hz + 250 Hz)
+    share the same array shapes.
+    """
 
     def __init__(self) -> None:
         self._tfr: Dict[str, Dict[str, object]] = {}
         self._avg: Dict[str, Dict[str, object]] = {}
         self._peth: Dict[str, List[float]] = defaultdict(list)
-        self._sfreq: Optional[float] = None
+        self._avg_times = average_time_grid()
+        self._tfr_times = tfr_time_grid()
+        self._tfr_freqs = tfr_freq_grid()
 
     def add_recording(
         self,
@@ -335,7 +404,6 @@ class CohortEventPlots:
     ) -> None:
         if not want_tfr and not want_averages:
             return
-        self._sfreq = float(sfreq)
         sig = np.asarray(signal, dtype=float).ravel()
         if want_averages:
             self._accumulate_average(channel, sig, sfreq, peak_idx)
@@ -388,18 +456,24 @@ class CohortEventPlots:
         if peaks.size == 0:
             return
         so = bandpass(sig, sfreq, *SO_BAND_HZ)
-        acc = self._avg.setdefault(channel, {"n": 0, "sum": None, "so": None})
+        native_times = np.arange(-half, half, dtype=float) / float(sfreq)
+        grid = self._avg_times
+        acc = self._avg.setdefault(
+            channel, {"n": 0, "sum": None, "so": None, "times": grid},
+        )
         for peak in peaks:
             chunk = sig[peak - half: peak + half]
             sd = float(np.std(chunk))
             z = (chunk - float(np.mean(chunk))) / (sd if sd > 1e-12 else 1.0)
             so_chunk = so[peak - half: peak + half]
+            z_grid = np.interp(grid, native_times, z).astype(float)
+            so_grid = np.interp(grid, native_times, so_chunk).astype(float)
             if acc["sum"] is None:
-                acc["sum"] = z.astype(float)
-                acc["so"] = so_chunk.astype(float)
+                acc["sum"] = z_grid
+                acc["so"] = so_grid
             else:
-                acc["sum"] += z
-                acc["so"] += so_chunk
+                acc["sum"] += z_grid
+                acc["so"] += so_grid
             acc["n"] += 1
 
     def _accumulate_peth(self, channel, trough_idx, peak_idx, sfreq) -> None:
@@ -426,30 +500,38 @@ class CohortEventPlots:
             sig, fs=float(sfreq), nperseg=nperseg, noverlap=noverlap,
             window="hann", boundary=None,
         )
-        band = (freqs >= TFR_FMIN_HZ) & (freqs <= TFR_FMAX_HZ)
+        # Keep the native bins that bracket both display edges, so every
+        # destination frequency lies between two native bins (avoids clamping
+        # when STFT spacing is slightly wider than TFR_FREQ_STEP_HZ).
+        lo = max(int(np.searchsorted(freqs, TFR_FMIN_HZ, side="right")) - 1, 0)
+        hi = min(int(np.searchsorted(freqs, TFR_FMAX_HZ, side="left")), freqs.size - 1)
+        band = slice(lo, hi + 1)
         freqs = freqs[band]
         power = np.abs(zxx[band]) ** 2
-        step = times_abs[1] - times_abs[0] if times_abs.size > 1 else 0.05
-        rel = np.arange(TFR_TMIN_S, TFR_TMAX_S + 1e-9, step)
+        rel = self._tfr_times
+        freq_grid = self._tfr_freqs
+        base = (rel >= TFR_BASELINE[0]) & (rel <= TFR_BASELINE[1])
+        if not np.any(base):
+            return
         acc = self._tfr.get(channel)
         for trough in troughs:
             t0 = trough / float(sfreq)
-            cols = np.interp(
-                t0 + rel, times_abs, np.arange(times_abs.size), left=-1, right=-1,
+            trial = _interp_power_to_grid(
+                power, freqs, times_abs, t0, rel, freq_grid,
             )
-            if np.any(cols < 0):
-                continue
-            idx = np.clip(np.round(cols).astype(int), 0, power.shape[1] - 1)
-            trial = power[:, idx]
-            base = (rel >= TFR_BASELINE[0]) & (rel <= TFR_BASELINE[1])
-            if not np.any(base):
+            if trial is None:
                 continue
             mu = trial[:, base].mean(axis=1, keepdims=True)
             sd = trial[:, base].std(axis=1, keepdims=True)
             sd = np.where(sd < 1e-12, 1.0, sd)
             z = (trial - mu) / sd
             if acc is None:
-                acc = {"n": 0, "sum": z.astype(float), "freqs": freqs, "times": rel}
+                acc = {
+                    "n": 0,
+                    "sum": z.astype(float),
+                    "freqs": freq_grid,
+                    "times": rel,
+                }
                 self._tfr[channel] = acc
             else:
                 acc["sum"] += z
@@ -457,17 +539,16 @@ class CohortEventPlots:
 
     def _figure_averages(self):
         channels = sorted(self._avg)
-        if not channels or self._sfreq is None:
+        if not channels:
             return None
         n_cols = min(3, len(channels))
         n_rows = int(np.ceil(len(channels) / n_cols))
         fig = _new_figure((5.0 * n_cols, 3.4 * n_rows))
-        half = int(round(AVG_HALF_S * self._sfreq))
-        times = np.arange(-half, half) / self._sfreq
         for index, channel in enumerate(channels, start=1):
             ax = fig.add_subplot(n_rows, n_cols, index)
             acc = self._avg[channel]
             n = int(acc["n"])
+            times = np.asarray(acc.get("times", self._avg_times), dtype=float)
             ax.set_title(f"{channel}  n = {n}")
             if n < MIN_COUPLED_EVENTS or acc["sum"] is None:
                 ax.text(
