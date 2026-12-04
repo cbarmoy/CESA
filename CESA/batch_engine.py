@@ -127,19 +127,57 @@ class BatchResult:
 
 _SCORING_SIDE_EXTENSIONS = (".csv", ".xlsx", ".xls", ".json")
 
+# Clinical exports name the scoring after the recording plus a suffix, with
+# free casing: ``S030_Ap.edf`` -> ``S030_AP_sleep scoring.xls``.
+_SCORING_NAME_SUFFIXES = (
+    "_SLEEP SCORING", "_SLEEP_SCORING", " SLEEP SCORING", "-SLEEP SCORING",
+    "_SCORING", " SCORING", "_HYPNOGRAM", " HYPNOGRAM", "_SLEEP", " SLEEP",
+)
+
+
+def _scoring_name_key(stem: str) -> str:
+    key = stem.strip().upper()
+    for suffix in _SCORING_NAME_SUFFIXES:
+        if key.endswith(suffix):
+            return key[: -len(suffix)].strip()
+    return key
+
+
+def _scoring_candidates(recording_path: str) -> List[str]:
+    """Scoring files for *recording_path*: same stem first, then same name
+    ignoring case and a scoring suffix (``_sleep scoring``, ``_scoring``…)."""
+    base = os.path.splitext(recording_path)[0]
+    found = [base + ext for ext in _SCORING_SIDE_EXTENSIONS if os.path.isfile(base + ext)]
+    directory = os.path.dirname(recording_path) or "."
+    rec_key = os.path.basename(base).strip().upper()
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return found
+    for ext in _SCORING_SIDE_EXTENSIONS:
+        for name in names:
+            stem, name_ext = os.path.splitext(name)
+            if name_ext.lower() != ext:
+                continue
+            path = os.path.join(directory, name)
+            if path in found or not os.path.isfile(path):
+                continue
+            if _scoring_name_key(stem) == rec_key:
+                found.append(path)
+    return found
+
 
 def find_scoring_sidecar(recording_path: str) -> Optional[str]:
     """Return a scoring sidecar path if one exists, without reading it.
 
     Same lookup as :func:`resolve_scoring_for_file` (same-stem ``.csv`` /
-    ``.xlsx`` / ``.xls`` / ``.json``, then ``*Hypnogram*.edf`` in the folder)
-    so the batch file list can flag missing hypnograms before a long run.
+    ``.xlsx`` / ``.xls`` / ``.json``, then the same name ignoring case and a
+    scoring suffix, then ``*Hypnogram*.edf`` in the folder) so the batch file
+    list can flag missing hypnograms before a long run.
     """
-    base = os.path.splitext(recording_path)[0]
-    for ext in _SCORING_SIDE_EXTENSIONS:
-        candidate = base + ext
-        if os.path.isfile(candidate):
-            return candidate
+    candidates = _scoring_candidates(recording_path)
+    if candidates:
+        return candidates[0]
     directory = os.path.dirname(recording_path) or "."
     try:
         import glob
@@ -152,29 +190,46 @@ def find_scoring_sidecar(recording_path: str) -> Optional[str]:
     return None
 
 
+def _recording_start(raw: Any) -> Optional[pd.Timestamp]:
+    """Recording ``meas_date`` as a Timestamp, or ``None`` when absent."""
+    try:
+        meas_date = raw.info.get("meas_date")
+    except Exception:
+        return None
+    if meas_date is None:
+        return None
+    try:
+        return pd.Timestamp(meas_date)
+    except Exception:
+        return None
+
+
 def resolve_scoring_for_file(
     recording_path: str,
     *,
     epoch_seconds: float = 30.0,
     recording_duration_s: float = 0.0,
+    absolute_start_datetime: Optional[pd.Timestamp] = None,
 ) -> Optional[pd.DataFrame]:
     """Locate and load a sidecar scoring file for *recording_path*.
 
     Searches, in order, for a file sharing the recording base name with a
-    ``.csv``/``.xlsx``/``.xls``/``.json`` extension, then for an EDF+
-    hypnogram (``*Hypnogram*.edf``) in the same directory.
+    ``.csv``/``.xlsx``/``.xls``/``.json`` extension, then for the same name
+    ignoring case and a scoring suffix (``S030_AP_sleep scoring.xls`` for
+    ``S030_Ap.edf``), then for an EDF+ hypnogram (``*Hypnogram*.edf``) in the
+    same directory.
+
+    *absolute_start_datetime* (the recording ``meas_date``) places clock-time
+    scorings relative to the recording start; without it the first scored
+    epoch lands at 0 s.
 
     Returns a normalized ``['time', 'stage']`` DataFrame (seconds), or ``None``
     when no scoring could be resolved.
     """
     from CESA import scoring_io
 
-    base = os.path.splitext(recording_path)[0]
-
-    for ext in _SCORING_SIDE_EXTENSIONS:
-        candidate = base + ext
-        if not os.path.exists(candidate):
-            continue
+    for candidate in _scoring_candidates(recording_path):
+        ext = os.path.splitext(candidate)[1].lower()
         try:
             if ext == ".json":
                 return scoring_io.import_scoring_json(
@@ -188,6 +243,7 @@ def resolve_scoring_for_file(
                 df = pd.read_csv(candidate)
             return scoring_io.import_scoring_table(
                 df,
+                absolute_start_datetime=absolute_start_datetime,
                 epoch_seconds=epoch_seconds,
                 recording_duration_s=recording_duration_s,
             )
@@ -349,6 +405,7 @@ def run_batch_fft(
                 file_path,
                 epoch_seconds=config.epoch_len,
                 recording_duration_s=duration_s,
+                absolute_start_datetime=_recording_start(raw),
             )
             if scoring_df is not None:
                 side = f" ({os.path.basename(sidecar)})" if sidecar else ""
@@ -420,6 +477,7 @@ def _psg_row_for_file(
         recording_path,
         epoch_seconds=config.epoch_seconds,
         recording_duration_s=duration_s,
+        absolute_start_datetime=_recording_start(raw),
     )
     if scoring_df is None or len(scoring_df) == 0:
         raise ValueError("aucun scoring resolu")
@@ -585,6 +643,7 @@ def _coupling_rows_for_file(
             recording_path,
             epoch_seconds=config.epoch_seconds,
             recording_duration_s=duration_s,
+            absolute_start_datetime=_recording_start(raw),
         )
         if scoring_df is not None:
             side = f" ({os.path.basename(sidecar)})" if sidecar else ""

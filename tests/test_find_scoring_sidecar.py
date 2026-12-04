@@ -43,6 +43,24 @@ def test_finds_folder_hypnogram_when_no_stem_sidecar(tmp_path):
     assert find_scoring_sidecar(str(rec)) == str(hyp)
 
 
+def test_finds_clinical_excel_with_suffix_and_other_case(tmp_path):
+    rec = tmp_path / "S030_Ap.edf"
+    rec.write_bytes(b"0")
+    (tmp_path / "S030_Av.edf").write_bytes(b"0")
+    (tmp_path / "S030_AV_sleep scoring.xls").write_bytes(b"0")
+    ap = tmp_path / "S030_AP_sleep scoring.xls"
+    ap.write_bytes(b"0")
+    (tmp_path / "S030_Hypnogram.edf").write_bytes(b"0")
+    assert find_scoring_sidecar(str(rec)) == str(ap)
+
+
+def test_suffix_match_does_not_cross_subjects(tmp_path):
+    rec = tmp_path / "S030_Ap.edf"
+    rec.write_bytes(b"0")
+    (tmp_path / "S031_AP_sleep scoring.xls").write_bytes(b"0")
+    assert find_scoring_sidecar(str(rec)) is None
+
+
 def test_returns_none_when_nothing_matches(tmp_path):
     rec = tmp_path / "nap1.edf"
     rec.write_bytes(b"0")
