@@ -190,11 +190,26 @@ def find_scoring_sidecar(recording_path: str) -> Optional[str]:
     return None
 
 
+def _recording_start(raw: Any) -> Optional[pd.Timestamp]:
+    """Recording ``meas_date`` as a Timestamp, or ``None`` when absent."""
+    try:
+        meas_date = raw.info.get("meas_date")
+    except Exception:
+        return None
+    if meas_date is None:
+        return None
+    try:
+        return pd.Timestamp(meas_date)
+    except Exception:
+        return None
+
+
 def resolve_scoring_for_file(
     recording_path: str,
     *,
     epoch_seconds: float = 30.0,
     recording_duration_s: float = 0.0,
+    absolute_start_datetime: Optional[pd.Timestamp] = None,
 ) -> Optional[pd.DataFrame]:
     """Locate and load a sidecar scoring file for *recording_path*.
 
@@ -203,6 +218,10 @@ def resolve_scoring_for_file(
     ignoring case and a scoring suffix (``S030_AP_sleep scoring.xls`` for
     ``S030_Ap.edf``), then for an EDF+ hypnogram (``*Hypnogram*.edf``) in the
     same directory.
+
+    *absolute_start_datetime* (the recording ``meas_date``) places clock-time
+    scorings relative to the recording start; without it the first scored
+    epoch lands at 0 s.
 
     Returns a normalized ``['time', 'stage']`` DataFrame (seconds), or ``None``
     when no scoring could be resolved.
@@ -224,6 +243,7 @@ def resolve_scoring_for_file(
                 df = pd.read_csv(candidate)
             return scoring_io.import_scoring_table(
                 df,
+                absolute_start_datetime=absolute_start_datetime,
                 epoch_seconds=epoch_seconds,
                 recording_duration_s=recording_duration_s,
             )
@@ -385,6 +405,7 @@ def run_batch_fft(
                 file_path,
                 epoch_seconds=config.epoch_len,
                 recording_duration_s=duration_s,
+                absolute_start_datetime=_recording_start(raw),
             )
             if scoring_df is not None:
                 side = f" ({os.path.basename(sidecar)})" if sidecar else ""
@@ -456,6 +477,7 @@ def _psg_row_for_file(
         recording_path,
         epoch_seconds=config.epoch_seconds,
         recording_duration_s=duration_s,
+        absolute_start_datetime=_recording_start(raw),
     )
     if scoring_df is None or len(scoring_df) == 0:
         raise ValueError("aucun scoring resolu")
@@ -621,6 +643,7 @@ def _coupling_rows_for_file(
             recording_path,
             epoch_seconds=config.epoch_seconds,
             recording_duration_s=duration_s,
+            absolute_start_datetime=_recording_start(raw),
         )
         if scoring_df is not None:
             side = f" ({os.path.basename(sidecar)})" if sidecar else ""
